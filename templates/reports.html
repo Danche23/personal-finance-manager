@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}月度报表 - 财务管理{% endblock %}
+{% block page_title %}📑 月度报表{% endblock %}
+
+{% block content %}
+<!-- 月份选择 -->
+<div class="card mb-2">
+    <div class="card-body d-flex align-items-center gap-3">
+        <label class="mb-0 fw-bold"><i class="bi bi-calendar-range me-1"></i> 选择月份：</label>
+        <form method="get">
+            <select name="month" class="form-select" style="width:auto;" onchange="this.form.submit()">
+                {% for m in month_options %}
+                    <option value="{{ m }}" {% if m == selected_month %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+</div>
+
+{% if report %}
+<!-- 统计卡片 -->
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card stat-card income border-0">
+            <div class="card-body">
+                <div class="stat-label">月收入</div>
+                <div class="stat-value amount-positive">¥{{ "%.0f"|format(report.summary.total_income) }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card expense border-0">
+            <div class="card-body">
+                <div class="stat-label">月支出</div>
+                <div class="stat-value amount-negative">¥{{ "%.0f"|format(report.summary.total_expense) }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card balance border-0">
+            <div class="card-body">
+                <div class="stat-label">月结余 · 日均支出 ¥{{ "%.0f"|format(report.summary.avg_daily_expense) }}</div>
+                <div class="stat-value {% if report.summary.balance >= 0 %}amount-positive{% else %}amount-negative{% endif %}">
+                    ¥{{ "%.0f"|format(report.summary.balance) }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 主内容：两列 -->
+<div class="row g-3">
+    <!-- 左列：饼图 -->
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-pie-chart me-1"></i> {{ selected_month }} 收支分布</div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-6 text-center">
+                        <div class="text-muted mb-2">支出分类</div>
+                        <canvas id="monthlyExpensePie" height="130"></canvas>
+                    </div>
+                    <div class="col-6 text-center">
+                        <div class="text-muted mb-2">收入来源</div>
+                        <canvas id="monthlyIncomePie" height="130"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 支出 TOP5 + 预算执行 -->
+        <div class="row g-3">
+            <div class="col-6">
+                <div class="card h-100">
+                    <div class="card-header"><i class="bi bi-trophy me-1"></i> 支出 TOP 5</div>
+                    <div class="card-body">
+                        {% if report.top_expenses %}
+                        {% for category, amount in report.top_expenses %}
+                        <div class="d-flex justify-content-between align-items-center py-2 border-bottom">
+                            <span>
+                                <span class="badge {% if loop.index==1 %}bg-danger{% elif loop.index==2 %}bg-warning text-dark{% elif loop.index==3 %}bg-info{% else %}bg-secondary{% endif %} me-2">{{ loop.index }}</span>
+                                {{ category }}
+                            </span>
+                            <span class="amount-negative fw-bold">¥{{ "%.0f"|format(amount) }}</span>
+                        </div>
+                        {% endfor %}
+                        {% else %}
+                        <div class="text-center py-4 text-muted">本月无支出</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="card h-100">
+                    <div class="card-header"><i class="bi bi-check-circle me-1"></i> 预算执行</div>
+                    <div class="card-body">
+                        {% if budget_status %}
+                        {% for bs in budget_status[:5] %}
+                        <div class="mb-2">
+                            <div class="d-flex justify-content-between">
+                                <span>{{ bs.category }}</span>
+                                <span>{{ "%.0f"|format(bs.percentage) }}%</span>
+                            </div>
+                            <div class="progress" style="height:6px;">
+                                <div class="progress-bar {% if bs.status=='超支' %}bg-danger{% elif bs.status=='警告' %}bg-warning{% else %}bg-success{% endif %}"
+                                     style="width:{{ bs.percentage }}%"></div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                        {% else %}
+                        <div class="text-center py-4 text-muted">本月无预算</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右列：预算对比图 -->
+    <div class="col-lg-5">
+        {% if budget_status %}
+        <div class="card h-100">
+            <div class="card-header"><i class="bi bi-bar-chart me-1"></i> 预算 vs 实际</div>
+            <div class="card-body">
+                <canvas id="monthlyBudgetChart" height="150"></canvas>
+            </div>
+        </div>
+        {% else %}
+        <div class="card h-100">
+            <div class="card-header"><i class="bi bi-bar-chart me-1"></i> 预算对比</div>
+            <div class="card-body text-center py-4 text-muted">
+                <i class="bi bi-piggy-bank"></i>
+                <p class="mt-2 mb-0">本月未设置预算</p>
+                <p>前往预算管理页面设置</p>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% else %}
+<div class="card">
+    <div class="card-body text-center py-4 text-muted">
+        <i class="bi bi-file-earmark-bar-graph"></i>
+        <p class="mt-2 mb-0">暂无 {{ selected_month }} 的数据</p>
+        <p>请添加交易记录后查看</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    {% if report %}
+    // 支出饼图
+    var expData = {{ report.expense_breakdown|tojson }};
+    var expLabels = Object.keys(expData);
+    var expValues = Object.values(expData);
+    if (expLabels.length) {
+        new Chart(document.getElementById('monthlyExpensePie'), {
+            type: 'doughnut',
+            data: { labels: expLabels, datasets: [{ data: expValues, backgroundColor: ['#4e73df','#1cc88a','#f6c23e','#e74a3b','#36b9cc','#858796','#f8b4d9','#5a5c69','#84eab4','#d4a0f0'] }] },
+            options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position:'bottom', labels:{font:{size:13}, boxWidth:12, padding:8} } }, cutout: '60%' }
+        });
+    }
+    // 收入饼图
+    var incData = {{ report.income_breakdown|tojson }};
+    var incLabels = Object.keys(incData);
+    var incValues = Object.values(incData);
+    if (incLabels.length) {
+        new Chart(document.getElementById('monthlyIncomePie'), {
+            type: 'doughnut',
+            data: { labels: incLabels, datasets: [{ data: incValues, backgroundColor: ['#1cc88a','#36b9cc','#4e73df','#f6c23e','#858796'] }] },
+            options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position:'bottom', labels:{font:{size:13}, boxWidth:12, padding:8} } }, cutout: '60%' }
+        });
+    }
+    // 预算对比图
+    {% if budget_status %}
+    var bi = {{ budget_status|tojson }};
+    new Chart(document.getElementById('monthlyBudgetChart'), {
+        type: 'bar',
+        data: {
+            labels: bi.map(function(i){return i.category}),
+            datasets: [
+                { label: '预算', data: bi.map(function(i){return i.limit}), backgroundColor: 'rgba(78,115,223,0.5)', borderColor: '#4e73df', borderWidth: 2 },
+                { label: '实际', data: bi.map(function(i){return i.actual}), backgroundColor: 'rgba(231,74,59,0.5)', borderColor: '#e74a3b', borderWidth: 2 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: true,
+            plugins: { legend: { position:'top', labels:{font:{size:13},boxWidth:15,padding:15} } },
+            scales: {
+                y: { beginAtZero: true, ticks: { callback: function(v){return '¥'+v}, font:{size:13} } },
+                x: { ticks: { font:{size:13} } }
+            }
+        }
+    });
+    {% endif %}
+    {% endif %}
+});
+</script>
+{% endblock %}

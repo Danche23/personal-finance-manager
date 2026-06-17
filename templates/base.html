@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}个人财务管理系统{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --sidebar-width: 220px;
+            --primary-color: #4e73df;
+            --primary-dark: #224abe;
+            --success-color: #1cc88a;
+            --danger-color: #e74a3b;
+            --warning-color: #f6c23e;
+            --info-color: #36b9cc;
+            --gray-50: #f8f9fc;
+            --gray-100: #eaecf4;
+            --gray-300: #858796;
+            --gray-900: #5a5c69;
+        }
+        body {
+            font-size: 1rem;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--gray-50);
+            overflow-x: hidden;
+            line-height: 1.5;
+        }
+        /* ── 侧边栏 ── */
+        .sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: var(--sidebar-width);
+            height: 100vh;
+            background: linear-gradient(180deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+            color: white;
+            z-index: 1000;
+            transition: transform 0.3s ease;
+            overflow-y: auto;
+        }
+        .sidebar-brand {
+            padding: 1rem 1rem;
+            font-size: 1rem;
+            font-weight: 700;
+            text-align: center;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            letter-spacing: 1px;
+        }
+        .sidebar-brand i {
+            font-size: 1rem;
+            margin-right: 0.4rem;
+        }
+        .sidebar .nav-link {
+            color: rgba(255,255,255,0.75);
+            padding: 0.7rem 1rem;
+            border-left: 3px solid transparent;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+        .sidebar .nav-link:hover {
+            color: white;
+            background: rgba(255,255,255,0.1);
+            border-left-color: rgba(255,255,255,0.3);
+        }
+        .sidebar .nav-link.active {
+            color: white;
+            background: rgba(255,255,255,0.12);
+            border-left-color: white;
+        }
+        .sidebar .nav-link i {
+            margin-right: 0.6rem;
+            width: 1.3rem;
+            text-align: center;
+            font-size: 1.15rem;
+        }
+        .sidebar-divider {
+            border-top: 1px solid rgba(255,255,255,0.08);
+            margin: 0.5rem 1rem;
+        }
+        .sidebar-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.4);
+            z-index: 999;
+        }
+        /* ── 主内容区 ── */
+        .content-wrapper {
+            margin-left: var(--sidebar-width);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .topbar {
+            background: white;
+            padding: 0.5rem 1rem;
+            box-shadow: 0 0.1rem 0.5rem 0 rgba(58,59,69,0.06);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .topbar h5 { font-size: 1.15rem; margin: 0; font-weight: 600; }
+        .topbar .sidebar-toggle {
+            display: none;
+            background: none;
+            border: none;
+            font-size: 1.3rem;
+            color: var(--gray-900);
+            cursor: pointer;
+            padding: 0 0.3rem;
+        }
+        .main-content { padding: 0.3rem 0.5rem 1.8rem 0.5rem;
+            flex: 1;
+        }
+        /* ── 卡片 ── */
+        .card {
+            border: none;
+            border-radius: 0.6rem;
+            box-shadow: 0 0.1rem 0.6rem 0 rgba(58,59,69,0.07);
+            margin-bottom: 0.2rem;
+        }
+        .card-header {
+            background: white;
+            border-bottom: 1px solid var(--gray-100);
+            font-weight: 600;
+            padding: 0.5rem 0.8rem;
+            border-radius: 0.6rem 0.6rem 0 0 !important;
+            font-size: 0.9rem;
+        }
+        .card-body { padding: 0.5rem;
+        }
+        .card-body.py-2 {
+            padding: 0.5rem 1rem !important;
+        }
+        .card-body.p-2 {
+            padding: 0.5rem !important;
+        }
+        .stat-card {
+            border-left: 4px solid;
+            border-radius: 0.5rem;
+        }
+        .stat-card.income { border-left-color: var(--success-color); }
+        .stat-card.expense { border-left-color: var(--danger-color); }
+        .stat-card.balance { border-left-color: var(--primary-color); }
+        .stat-card.count { border-left-color: var(--info-color); }
+        .stat-card .card-body { padding: 0.25rem 0.6rem; }
+        .stat-card .stat-label { font-size: 0.75rem; color: var(--gray-300); margin-bottom: 0.2rem; }
+        .stat-card .stat-value { font-size: 1.4rem; font-weight: 700; }
+        /* ── 金额颜色 ── */
+        .amount-positive { color: var(--success-color); font-weight: 600; }
+        .amount-negative { color: var(--danger-color); font-weight: 600; }
+        /* ── Flash 消息 ── */
+        .flash-messages {
+            position: fixed;
+            bottom: 3rem;
+            right: 1.5rem;
+            z-index: 9999;
+            min-width: 300px;
+            max-width: 420px;
+        }
+        .flash-messages .alert {
+            border: none;
+            border-radius: 0.5rem;
+            box-shadow: 0 0.5rem 1.5rem rgba(0,0,0,0.15);
+            font-size: 0.9rem;
+            animation: slideInRight 0.3s ease-out;
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        /* ── 进度条 ── */
+        .progress {
+            border-radius: 10px;
+            background-color: var(--gray-100);
+        }
+        /* ── 表格 ── */
+        .table {
+            margin-bottom: 0;
+        }
+        .table th {
+            border-top: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: var(--gray-300);
+            padding: 0.6rem 0.75rem !important;
+            background: #f8f9fc;
+        }
+        .table td {
+            vertical-align: middle;
+            padding: 0.3rem 0.5rem !important;
+            font-size: 0.82rem;
+        }
+        .table-hover tbody tr:hover {
+            background-color: rgba(78, 115, 223, 0.04);
+        }
+        /* ── 表单 ── */
+        .form-label { font-size: 0.9rem; font-weight: 500; margin-bottom: 0.25rem; } .form-control, .form-select { font-size: 0.8rem;
+        }
+        .input-group-text {
+            font-size: 0.95rem;
+        }
+        /* ── 按钮 ── */
+        .btn { border-radius: 0.4rem; font-weight: 500; font-size: 0.85rem;
+            padding: 0.4rem 0.9rem;
+        }
+        .btn-sm { font-size: 0.8rem;
+            padding: 0.25rem 0.6rem;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary-color), var(--primary-dark));
+            border: none;
+        }
+        .btn-primary:hover {
+            background: linear-gradient(135deg, var(--primary-dark), #1e3c8a);
+            transform: translateY(-1px);
+            box-shadow: 0 0.25rem 1rem rgba(78, 115, 223, 0.3);
+        }
+        /* ── 徽章 ── */
+        .badge { font-weight: 500; font-size: 1rem;
+        }
+        /* ── Footer ── */
+        footer {
+            text-align: center;
+            padding: 0.2rem 1rem;
+            color: var(--gray-300);
+            font-size: 0.7rem;
+            border-top: 1px solid var(--gray-100);
+            position: fixed;
+            bottom: 0;
+            left: var(--sidebar-width);
+            right: 0;
+            z-index: 100;
+            background: var(--gray-50);
+        }
+        /* ── 响应式 ── */
+        .sidebar-overlay.show { display: block; }
+        @media (max-width: 992px) {
+            .sidebar {
+                transform: translateX(-100%);
+            }
+            .sidebar.open {
+                transform: translateX(0);
+            }
+            .content-wrapper {
+                margin-left: 0;
+            }
+            .topbar .sidebar-toggle {
+                display: inline-block;
+            }
+        }
+        @media (max-width: 768px) {
+            .main-content {
+                padding: 0.8rem;
+            }
+            .stat-card .stat-value {
+                font-size: 1.1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 侧边栏遮罩 -->
+    <div class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <!-- 侧边栏 -->
+    <nav class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <i class="bi bi-wallet2"></i>
+            财务管家
+        </div>
+        <ul class="nav flex-column">
+            <li class="nav-item">
+                <a class="nav-link {% if request.path == '/' %}active{% endif %}" href="{{ url_for('index') }}">
+                    <i class="bi bi-speedometer2"></i> 仪表盘
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if '/transactions' in request.path %}active{% endif %}" href="{{ url_for('transactions') }}">
+                    <i class="bi bi-list-ul"></i> 交易记录
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if '/budgets' in request.path %}active{% endif %}" href="{{ url_for('budgets') }}">
+                    <i class="bi bi-piggy-bank"></i> 预算管理
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if '/reports' in request.path %}active{% endif %}" href="{{ url_for('reports') }}">
+                    <i class="bi bi-file-earmark-bar-graph"></i> 月度报表
+                </a>
+            </li>
+            <li class="sidebar-divider"></li>
+            <li class="nav-item">
+                <a class="nav-link {% if '/chat' in request.path %}active{% endif %}" href="{{ url_for('chat_page') }}">
+                    <i class="bi bi-robot"></i> AI 问答
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" href="{{ url_for('export_csv') }}"
+                   onclick="return confirm('确定要导出所有交易记录为 CSV 文件吗？')">
+                    <i class="bi bi-download"></i> 导出数据
+                </a>
+            </li>
+        </ul>
+    </nav>
+
+    <!-- 主内容 -->
+    <div class="content-wrapper">
+        <!-- 顶栏 -->
+        <header class="topbar">
+            <div class="d-flex align-items-center gap-2">
+                <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="切换菜单">
+                    <i class="bi bi-list"></i>
+                </button>
+                <h5 class="mb-0">{% block page_title %}仪表盘{% endblock %}</h5>
+            </div>
+            <div class="text-muted">
+                <i class="bi bi-calendar3"></i> {{ now.strftime('%Y年%m月%d日') if now else '' }}
+            </div>
+        </header>
+
+        <!-- Flash 消息 -->
+        <div class="flash-messages" id="flashMessages">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+        </div>
+
+        <!-- 页面内容 -->
+        <main class="main-content">
+            {% block content %}{% endblock %}
+        </main>
+
+        <footer>
+            <p class="mb-0">个人财务管家 v1.0</p>
+        </footer>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    function toggleSidebar() {
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.querySelector('.sidebar-overlay');
+        sidebar.classList.toggle('open');
+        overlay.classList.toggle('show');
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        const alerts = document.querySelectorAll('#flashMessages .alert');
+        alerts.forEach(function(alert) {
+            setTimeout(function() {
+                const bsAlert = new bootstrap.Alert(alert);
+                bsAlert.close();
+            }, 4000);
+        });
+    });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

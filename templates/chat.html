@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}AI 问答 - 财务管理{% endblock %}
+{% block page_title %}🤖 AI 财务顾问{% endblock %}
+
+{% block content %}
+<div class="row g-3 h-100">
+    <div class="col-12 d-flex flex-column" style="height:calc(100vh - 130px);">
+        <div class="card flex-grow-1 d-flex flex-column">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-robot me-1"></i> 与 AI 财务顾问对话</span>
+                <small class="text-muted">DeepSeek 驱动 · 可咨询理财、投资、预算等问题</small>
+            </div>
+
+            <!-- 聊天消息区域 -->
+            <div id="chatMessages" class="card-body flex-grow-1 overflow-auto" style="background:#f8f9fc;">
+                <div class="text-center text-muted py-5" id="chatWelcome">
+                    <i class="bi bi-chat-dots" style="font-size:3rem;"></i>
+                    <p class="mt-2 mb-0" style="font-size:1rem;">你好！我是你的 AI 财务顾问</p>
+                    <p style="font-size:0.85rem;">你可以问我关于理财、投资、储蓄、预算等问题</p>
+                    <div class="row justify-content-center g-2 mt-2" style="max-width:600px;margin:0 auto;">
+                        <div class="col-4">
+                            <button class="btn btn-outline-primary btn-sm w-100 py-1" onclick="quickQuestion('月薪8000怎么理财？')" style="font-size:0.78rem;">💡 月薪8千怎么理财</button>
+                        </div>
+                        <div class="col-4">
+                            <button class="btn btn-outline-primary btn-sm w-100 py-1" onclick="quickQuestion('怎么制定家庭预算？')" style="font-size:0.78rem;">📋 怎么制定预算</button>
+                        </div>
+                        <div class="col-4">
+                            <button class="btn btn-outline-primary btn-sm w-100 py-1" onclick="quickQuestion('储蓄和投资有什么区别？')" style="font-size:0.78rem;">💰 储蓄vs投资</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 输入区域 -->
+            <div class="card-footer" style="background:white;border-top:1px solid var(--gray-100);">
+                <div class="input-group">
+                    <input type="text" id="chatInput" class="form-control" placeholder="输入你的财务问题..." style="font-size:0.9rem;"
+                           onkeydown="if(event.key==='Enter') sendMessage()">
+                    <button class="btn btn-primary" onclick="sendMessage()" id="sendBtn">
+                        <i class="bi bi-send"></i> 发送
+                    </button>
+                </div>
+                <small class="text-muted mt-1 d-block" style="font-size:0.7rem;">AI 回答仅供参考，不构成投资建议</small>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+var chatHistory = '';
+
+function addMessage(content, isUser) {
+    var container = document.getElementById('chatMessages');
+    var welcome = document.getElementById('chatWelcome');
+    if (welcome) welcome.style.display = 'none';
+
+    var div = document.createElement('div');
+    div.className = 'd-flex mb-2 ' + (isUser ? 'justify-content-end' : 'justify-content-start');
+
+    var maxW = isUser ? '75%' : '85%';
+    var bgColor = isUser ? '#4e73df' : 'white';
+    var txtColor = isUser ? 'white' : '#333';
+    var align = isUser ? 'right' : 'left';
+
+    // 处理 markdown 样式的换行和链接
+    var formatted = content.replace(/\n/g, '<br>');
+
+    div.innerHTML =
+        '<div style="max-width:' + maxW + ';background:' + bgColor + ';color:' + txtColor + ';border-radius:12px;padding:0.6rem 0.9rem;font-size:0.88rem;line-height:1.6;box-shadow:0 1px 3px rgba(0,0,0,0.08);text-align:' + align + ';">' +
+        formatted + '</div>';
+
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+}
+
+function showLoading() {
+    var container = document.getElementById('chatMessages');
+    var div = document.createElement('div');
+    div.className = 'd-flex mb-2 justify-content-start';
+    div.id = 'chatLoading';
+    div.innerHTML = '<div style="max-width:60px;background:white;border-radius:12px;padding:0.6rem 0.9rem;font-size:0.88rem;box-shadow:0 1px 3px rgba(0,0,0,0.08);">' +
+        '<span class="spinner-border spinner-border-sm text-warning" role="status"></span></div>';
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+}
+
+function hideLoading() {
+    var el = document.getElementById('chatLoading');
+    if (el) el.remove();
+}
+
+function sendMessage() {
+    var input = document.getElementById('chatInput');
+    var msg = input.value.trim();
+    if (!msg) return;
+
+    input.value = '';
+    addMessage(msg, true);
+    showLoading();
+
+    fetch('/api/chat/send', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({message: msg, history: chatHistory})
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        hideLoading();
+        chatHistory = data.history || '';
+        addMessage(data.reply, false);
+    })
+    .catch(function() {
+        hideLoading();
+        addMessage('⚠️ 网络错误，请稍后重试', false);
+    });
+}
+
+function quickQuestion(q) {
+    document.getElementById('chatInput').value = q;
+    sendMessage();
+}
+</script>
+{% endblock %}

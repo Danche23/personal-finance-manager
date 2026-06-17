@@ -1,0 +1,342 @@
+{% extends "base.html" %}
+{% block title %}仪表盘 - 财务管理{% endblock %}
+{% block page_title %}📊 财务仪表盘{% endblock %}
+
+{% block content %}
+<!-- ===== 顶部统计卡片行 ===== -->
+<div class="row g-2 mb-3">
+    <div class="col-md-2-4 col-6">
+        <div class="card stat-card income border-0 h-100">
+            <div class="card-body">
+                <div class="stat-label">总收入</div>
+                <div class="stat-value amount-positive">¥{{ "%.0f"|format(summary.total_income) }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2-4 col-6">
+        <div class="card stat-card expense border-0 h-100">
+            <div class="card-body">
+                <div class="stat-label">总支出</div>
+                <div class="stat-value amount-negative">¥{{ "%.0f"|format(summary.total_expense) }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2-4 col-6">
+        <div class="card stat-card balance border-0 h-100">
+            <div class="card-body">
+                <div class="stat-label">结余</div>
+                <div class="stat-value {% if summary.balance >= 0 %}amount-positive{% else %}amount-negative{% endif %}">
+                    ¥{{ "%.0f"|format(summary.balance) }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2-4 col-6">
+        <div class="card stat-card count border-0 h-100">
+            <div class="card-body">
+                <div class="stat-label">交易笔数</div>
+                <div class="stat-value" style="color:var(--info-color);">{{ summary.transaction_count }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-2-4 col-6">
+        <div class="card border-0 h-100" style="border-left:4px solid #f6c23e;border-radius:0.5rem;">
+            <div class="card-body">
+                <div class="stat-label">理财评分</div>
+                <div class="stat-value d-flex align-items-center gap-2" style="color:#f6c23e;">
+                    {{ score.total }}/100
+                    <span class="badge bg-warning text-dark">{{ score.level }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 主区域：两列布局 ===== -->
+<div class="row g-3">
+    <!-- 左列：图表（55%） -->
+    <div class="col-lg-8">
+        <!-- 双饼图 -->
+        <div class="card">
+            <div class="card-header"><i class="bi bi-pie-chart me-1"></i> 收支分类</div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-6 text-center">
+                        <div class="text-muted mb-2">支出</div>
+                        <canvas id="expensePieChart" height="55"></canvas>
+                    </div>
+                    <div class="col-6 text-center">
+                        <div class="text-muted mb-2">收入</div>
+                        <canvas id="incomePieChart" height="55"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 趋势图 -->
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-graph-up me-1"></i> 近30天支出趋势</span>
+                <span class="text-muted">
+                    {% if trends.recent_week_total > 0 %}
+                        近7天: ¥{{ "%.0f"|format(trends.recent_week_total) }}
+                        {% if trends.change_percentage > 0 %}
+                            <span class="text-danger fw-bold ms-1">↑{{ "%.1f"|format(trends.change_percentage) }}%</span>
+                        {% elif trends.change_percentage < 0 %}
+                            <span class="text-success fw-bold ms-1">↓{{ "%.1f"|format(trends.change_percentage|abs) }}%</span>
+                        {% else %}
+                            <span class="text-muted ms-1">→ 持平</span>
+                        {% endif %}
+                    {% endif %}
+                </span>
+            </div>
+            <div class="card-body">
+                <canvas id="expenseTrendChart" height="55"></canvas>
+            </div>
+        </div>
+    </div>
+
+        <!-- 右列：AI + 摘要（flex 列，与左列等高） -->
+    <div class="col-lg-4 d-flex flex-column">
+        <!-- AI 建议容器（JS 异步加载，flex:1 填充剩余空间） -->
+        <div id="aiSuggestionsContainer" style="flex:1;display:flex;flex-direction:column;">
+            <!-- 加载中占位 -->
+            <div id="aiLoadingPlaceholder" class="card" style="flex:1;display:flex;align-items:center;justify-content:center;border:1px dashed #e0d5a0;background:#fffdf5;">
+                <div class="text-center">
+                    <div class="spinner-border text-warning" style="width:1.5rem;height:1.5rem;" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <div style="font-size:0.75rem;color:#9a7c3a;margin-top:0.3rem;">AI 分析中...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 本地建议 -->
+        {% if suggestions and not ai_suggestions %}
+        <div class="card">
+            <div class="card-header"><i class="bi bi-lightbulb me-1"></i> 财务建议</div>
+            <div class="card-body">
+                {% for s in suggestions[:2] %}
+                <div class="py-1" style="border-bottom:1px solid var(--gray-100);">{{ s }}</div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- 评分 + 趋势 -->
+        <div class="row g-1">
+            <div class="col-6">
+                <div class="card h-100">
+                    <div class="card-header py-1"><i class="bi bi-trophy me-1"></i> 评分</div>
+                    <div class="card-body py-1">
+                        <div style="font-size:1.2rem;font-weight:700;color:#f6c23e;">{{ score.total }}<small>/100</small></div>
+                        <div style="font-size:0.7rem;">{{ score.level }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6">
+                {% if trends_data %}
+                <div class="card h-100">
+                    <div class="card-header py-1"><i class="bi bi-exclamation-triangle me-1"></i> 趋势</div>
+                    <div class="card-body py-1">
+                        {% for t in trends_data[:2] %}
+                        <div class="d-flex justify-content-between" style="font-size:0.7rem;">
+                            <span>{{ t.category }}</span>
+                            <span class="{% if t.direction == '上升' %}text-danger{% else %}text-success{% endif %} fw-bold">{{ t.direction }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 预算 + 最近 -->
+        <div class="row g-1">
+            <div class="col-6">
+                {% if budget_status %}
+                <div class="card">
+                    <div class="card-header py-1 d-flex justify-content-between align-items-center">
+                        <span style="font-size:0.75rem;"><i class="bi bi-piggy-bank me-1"></i> 预算</span>
+                        <a href="{{ url_for('budgets') }}" style="font-size:0.65rem;">管理</a>
+                    </div>
+                    <div class="card-body py-1">
+                        {% for bs in budget_status[:2] %}
+                        <div class="mb-1">
+                            <div class="d-flex justify-content-between" style="font-size:0.7rem;">
+                                <span>{{ bs.category }}</span>
+                                <span>{{ "%.0f"|format(bs.percentage) }}%</span>
+                            </div>
+                            <div class="progress" style="height:3px;">
+                                <div class="progress-bar {% if bs.status == '超支' %}bg-danger{% elif bs.status == '警告' %}bg-warning{% else %}bg-success{% endif %}" style="width:{{ bs.percentage }}%"></div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            <div class="col-6">
+                <div class="card">
+                    <div class="card-header py-1 d-flex justify-content-between align-items-center">
+                        <span style="font-size:0.75rem;"><i class="bi bi-clock-history me-1"></i> 最近</span>
+                        <a href="{{ url_for('transactions') }}" style="font-size:0.65rem;">全部</a>
+                    </div>
+                    <div class="card-body p-0">
+                        {% if recent %}
+                        {% for t in recent[:3] %}
+                        <div class="d-flex justify-content-between align-items-center px-2 py-0 border-bottom" style="font-size:0.72rem;">
+                            <div>
+                                <span class="text-muted" style="font-size:0.6rem;">{{ t.date[:5] }}</span>
+                                <span class="ms-1">{{ t.category }}</span>
+                            </div>
+                            <span class="{% if t.type.value == 'income' %}amount-positive{% else %}amount-negative{% endif %}">
+                                {% if t.type.value == 'income' %}+{% endif %}¥{{ "%.0f"|format(t.amount) }}
+                            </span>
+                        </div>
+                        {% endfor %}
+                        {% else %}
+                        <div class="text-center py-2 text-muted" style="font-size:0.75rem;">暂无</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 下月预测 -->
+        {% if prediction and prediction.predicted_expense > 0 %}
+        <div class="card">
+            <div class="card-header py-1"><i class="bi bi-binoculars me-1"></i> 下月预测</div>
+            <div class="card-body py-1">
+                <div class="row text-center">
+                    <div class="col-6">
+                        <div class="text-muted" style="font-size:0.65rem;">预计支出</div>
+                        <div class="fw-bold text-danger" style="font-size:0.85rem;">¥{{ "%.0f"|format(prediction.predicted_expense) }}</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-muted" style="font-size:0.65rem;">预计结余</div>
+                        <div class="fw-bold {% if prediction.predicted_balance >= 0 %}amount-positive{% else %}amount-negative{% endif %}" style="font-size:0.85rem;">¥{{ "%.0f"|format(prediction.predicted_balance) }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+</div>
+</div>
+
+<style>
+@media (min-width: 768px) {
+    .col-md-2-4 { flex: 0 0 auto; width: 20%; }
+}
+</style><!-- 自定义列宽：5等分 -->
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    fetch('/api/chart-data')
+        .then(res => res.json())
+        .then(data => {
+            // 趋势图
+            const dates = Object.keys(data.daily_expense);
+            const amounts = Object.values(data.daily_expense);
+            new Chart(document.getElementById('expenseTrendChart'), {
+                type: 'line',
+                data: {
+                    labels: dates,
+                    datasets: [{
+                        label: '支出',
+                        data: amounts,
+                        borderColor: '#e74a3b',
+                        backgroundColor: 'rgba(231,74,59,0.06)',
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 2,
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { callback: v => '¥' + v, font: { size: 12 } } },
+                        x: { ticks: { maxTicksLimit: 10, font: { size: 11 } } }
+                    }
+                }
+            });
+
+            // 支出饼图
+            const expData = data.expense_breakdown || {};
+            const expLabels = Object.keys(expData);
+            const expValues = Object.values(expData);
+            if (expLabels.length) {
+                new Chart(document.getElementById('expensePieChart'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: expLabels,
+                        datasets: [{ data: expValues, backgroundColor: ['#4e73df','#1cc88a','#f6c23e','#e74a3b','#36b9cc','#858796','#f8b4d9','#5a5c69','#84eab4','#d4a0f0'] }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: true,
+                        plugins: { legend: { position:'bottom', labels:{font:{size:12}, boxWidth:14, padding:10} } },
+                        cutout: '60%'
+                    }
+                });
+            }
+
+            // 收入饼图
+            const incData = data.income_breakdown || {};
+            const incLabels = Object.keys(incData);
+            const incValues = Object.values(incData);
+            if (incLabels.length) {
+                new Chart(document.getElementById('incomePieChart'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: incLabels,
+                        datasets: [{ data: incValues, backgroundColor: ['#1cc88a','#36b9cc','#4e73df','#f6c23e','#858796'] }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: true,
+                        plugins: { legend: { position:'bottom', labels:{font:{size:12}, boxWidth:14, padding:10} } },
+                        cutout: '60%'
+                    }
+                });
+            }
+        })
+        .catch(err => console.error(err));
+
+    // ═══ 异步加载 AI 建议 ═══
+    fetch('/api/ai-suggestions')
+        .then(res => res.json())
+        .then(data => {
+            var container = document.getElementById('aiSuggestionsContainer');
+            // 隐藏加载占位
+            var placeholder = document.getElementById('aiLoadingPlaceholder');
+            if (placeholder) placeholder.style.display = 'none';
+            if (!data.suggestions || data.suggestions.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+            var html = '<div class="card h-100" style="border:2px solid #f6c23e;background:linear-gradient(135deg, #fffbe6 0%, #fff8e6 100%);display:flex;flex-direction:column;">' +
+                '<div class="card-header d-flex align-items-center gap-2 py-1" style="background:transparent;border-bottom-color:#f0d78e;flex-shrink:0;">' +
+                '<span class="badge bg-warning text-dark" style="font-size:0.75rem;">' +
+                '<i class="bi bi-robot me-1"></i> AI</span>' +
+                '<span style="font-size:0.65rem;color:#9a7c3a;">DeepSeek 分析</span></div>' +
+                '<div class="card-body" style="overflow-y:auto;flex:1;">';
+            data.suggestions.slice(0, 3).forEach(function(s) {
+                html += '<div class="d-flex gap-1 py-1" style="border-bottom:1px solid rgba(246,194,62,0.2);">' +
+                    '<span style="color:#f6c23e;font-size:0.8rem;">✦</span>' +
+                    '<span style="font-size:0.78rem;color:#5a4a1a;line-height:1.4;">' + s + '</span></div>';
+            });
+            html += '</div></div>';
+            container.innerHTML = html;
+        })
+        .catch(function() { /* AI 加载失败，静默忽略 */ });
+});
+</script>
+{% endblock %}

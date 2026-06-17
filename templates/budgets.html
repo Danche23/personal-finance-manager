@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}预算管理 - 财务管理{% endblock %}
+{% block page_title %}🎯 预算管理{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+    <!-- 左侧：设置预算 -->
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-plus-circle me-1"></i> 设置预算</div>
+            <div class="card-body">
+                <form action="{{ url_for('add_budget') }}" method="post">
+                    <div class="mb-3">
+                        <label for="category" class="form-label">支出分类</label>
+                        <select class="form-select" id="category" name="category" required>
+                            <option value="">请选择</option>
+                            {% for cat in categories %}
+                                <option value="{{ cat }}">{{ cat }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="limit" class="form-label">预算金额</label>
+                        <div class="input-group">
+                            <span class="input-group-text">¥</span>
+                            <input type="number" class="form-control" id="limit" name="limit"
+                                   step="0.01" min="0.01" placeholder="预算上限" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="month" class="form-label">月份</label>
+                        <select class="form-select" id="month" name="month">
+                            {% for m in month_options %}
+                                <option value="{{ m }}" {% if m == current_month %}selected{% endif %}>{{ m }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 py-2">
+                        <i class="bi bi-check-lg"></i> 设置预算
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧：图表 + 明细 -->
+    <div class="col-lg-8">
+        <!-- 预算对比图 -->
+        <div class="card">
+            <div class="card-header"><i class="bi bi-graph-up me-1"></i> 预算 vs 实际</div>
+            <div class="card-body">
+                {% if budget_status %}
+                    <canvas id="budgetChart" height="150"></canvas>
+                {% else %}
+                    <div class="text-center py-4 text-muted">
+                        <i class="bi bi-piggy-bank"></i>
+                        <p class="mt-2 mb-0">暂无预算数据</p>
+                        <p>在左侧设置第一个预算</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 预算明细表 -->
+        <div class="card">
+            <div class="card-header"><i class="bi bi-list-check me-1"></i> 预算明细</div>
+            <div class="card-body p-0">
+                {% if budget_status %}
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>分类</th>
+                                <th>预算</th>
+                                <th>已用</th>
+                                <th>剩余</th>
+                                <th>进度</th>
+                                <th>状态</th>
+                                <th style="width:50px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for bs in budget_status %}
+                            <tr>
+                                <td class="fw-bold">{{ bs.category }}</td>
+                                <td>¥{{ "%.0f"|format(bs.limit) }}</td>
+                                <td class="amount-negative">¥{{ "%.0f"|format(bs.actual) }}</td>
+                                <td class="{% if bs.remaining >= 0 %}amount-positive{% else %}amount-negative{% endif %} fw-bold">
+                                    ¥{{ "%.0f"|format(bs.remaining) }}
+                                </td>
+                                <td style="min-width:140px;">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress flex-grow-1" style="height:8px;">
+                                            <div class="progress-bar {% if bs.status == '超支' %}bg-danger{% elif bs.status == '警告' %}bg-warning{% else %}bg-success{% endif %}"
+                                                 style="width:{{ bs.percentage }}%"></div>
+                                        </div>
+                                        <span>{{ "%.0f"|format(bs.percentage) }}%</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge {% if bs.status == '超支' %}bg-danger{% elif bs.status == '警告' %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                                        {{ bs.status }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <form action="{{ url_for('delete_budget') }}" method="post" style="display:inline;">
+                                        <input type="hidden" name="category" value="{{ bs.category }}">
+                                        <input type="hidden" name="month" value="{{ bs.month }}">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm"
+                                                onclick="return confirm('确定删除该预算？')">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-4 text-muted">
+                    暂无预算数据
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    {% if budget_status %}
+    var items = {{ budget_status|tojson }};
+    new Chart(document.getElementById('budgetChart'), {
+        type: 'bar',
+        data: {
+            labels: items.map(function(i){return i.category}),
+            datasets: [
+                { label: '预算', data: items.map(function(i){return i.limit}), backgroundColor: 'rgba(78,115,223,0.5)', borderColor: '#4e73df', borderWidth: 2 },
+                { label: '实际', data: items.map(function(i){return i.actual}), backgroundColor: 'rgba(231,74,59,0.5)', borderColor: '#e74a3b', borderWidth: 2 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: true,
+            plugins: {
+                legend: { position:'top', labels:{font:{size:14}, boxWidth:16, padding:16} },
+        title: { display: true, text: '预算执行对比 (¥)', font:{size:15} }
+            },
+            scales: {
+                y: { beginAtZero: true, ticks: { callback: function(v){return '¥'+v}, font:{size:13} } },
+                x: { ticks: { font:{size:12} } }
+            }
+        }
+    });
+    {% endif %}
+});
+</script>
+{% endblock %}

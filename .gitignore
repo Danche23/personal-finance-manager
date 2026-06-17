@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Runtime data (generated on first run)
+data/
+
+# Built executable
+*.exe
+*.spec
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific
+智能财务管理系统汇报.pptx
+.claude
